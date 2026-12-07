@@ -1,0 +1,59 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cms
+      POSTGRES_PASSWORD: cms_password
+      POSTGRES_DB: simplecms_backend
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata_backend:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cms -d simplecms_backend"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  metrics-service:
+    build:
+      context: ./metrics-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+psycopg://cms:cms_password@postgres:5432/simplecms_backend
+      ALLOWED_ORIGINS: http://localhost:5173,http://localhost:3000,http://localhost:8080
+      PORT: 8002
+      WEB_CONCURRENCY: 2
+    ports:
+      - "8002:8002"
+
+  ssg-page-builder:
+    build:
+      context: ./ssg-page-builder
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      metrics-service:
+        condition: service_started
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+psycopg://cms:cms_password@postgres:5432/simplecms_backend
+      ALLOWED_ORIGINS: http://localhost:5173,http://localhost:3000
+      CMS_API_URL: http://host.docker.internal:8000
+      METRICS_API_URL: http://localhost:8002
+      SSG_OUTPUT_DIR: /app/dist_static
+      PORT: 8001
+      WEB_CONCURRENCY: 2
+    ports:
+      - "8001:8001"
+
+volumes:
+  pgdata_backend:

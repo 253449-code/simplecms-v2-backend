@@ -1,0 +1,36 @@
+name: SSG Rebuild & Deploy Trigger
+
+on:
+  workflow_dispatch:
+    inputs:
+      trigger_source:
+        description: "Motivo o fuente del disparo SSG"
+        required: false
+        default: "github-actions:manual"
+  repository_dispatch:
+    types: [ssg-rebuild]
+
+jobs:
+  trigger-ssg-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger remote SSG Page Builder
+        env:
+          SSG_BUILDER_URL: ${{ secrets.SSG_BUILDER_URL }}
+          SSG_SERVICE_TOKEN: ${{ secrets.SSG_SERVICE_TOKEN }}
+          TRIGGER_SOURCE: ${{ github.event.inputs.trigger_source || 'github-actions:repository_dispatch' }}
+        run: |
+          if [ -z "$SSG_BUILDER_URL" ]; then
+            echo "SSG_BUILDER_URL secret not set; skipping remote SSG build trigger."
+            exit 0
+          fi
+
+          IDEMPOTENCY_KEY=$(python3 -c 'import uuid; print(uuid.uuid4())')
+          HEADERS=(-H "Content-Type: application/json" -H "Idempotency-Key: $IDEMPOTENCY_KEY")
+          if [ -n "$SSG_SERVICE_TOKEN" ]; then
+            HEADERS+=(-H "X-Service-Token: $SSG_SERVICE_TOKEN")
+          fi
+
+          curl -fsS -X POST "${SSG_BUILDER_URL%/}/api/v1/build" \
+            "${HEADERS[@]}" \
+            -d "{\"trigger_source\": \"${TRIGGER_SOURCE}\"}"

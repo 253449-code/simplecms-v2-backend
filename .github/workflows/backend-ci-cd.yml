@@ -1,0 +1,84 @@
+name: Backend CI/CD - metrics & ssg
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test-and-docker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies (metrics-service)
+        working-directory: metrics-service
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest httpx
+
+      - name: Run tests (metrics-service)
+        working-directory: metrics-service
+        run: pytest -v
+
+      - name: Install dependencies (ssg-page-builder)
+        working-directory: ssg-page-builder
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest httpx
+
+      - name: Run tests (ssg-page-builder)
+        working-directory: ssg-page-builder
+        run: pytest -v
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build multi-stage Docker image (metrics-service)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./metrics-service
+          file: ./metrics-service/Dockerfile
+          push: false
+          tags: simplecms-metrics-service:${{ github.sha }}
+
+      - name: Build multi-stage Docker image (ssg-page-builder)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./ssg-page-builder
+          file: ./ssg-page-builder/Dockerfile
+          push: false
+          tags: simplecms-ssg-page-builder:${{ github.sha }}
+
+  deploy-render:
+    needs: test-and-docker
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Deploy Hook (metrics-service)
+        env:
+          RENDER_DEPLOY_HOOK_METRICS: ${{ secrets.RENDER_DEPLOY_HOOK_METRICS }}
+        run: |
+          if [ -n "$RENDER_DEPLOY_HOOK_METRICS" ]; then
+            curl -fsS -X POST "$RENDER_DEPLOY_HOOK_METRICS"
+          else
+            echo "RENDER_DEPLOY_HOOK_METRICS secret not set; skipping remote hook."
+          fi
+
+      - name: Trigger Render Deploy Hook (ssg-page-builder)
+        env:
+          RENDER_DEPLOY_HOOK_SSG: ${{ secrets.RENDER_DEPLOY_HOOK_SSG }}
+        run: |
+          if [ -n "$RENDER_DEPLOY_HOOK_SSG" ]; then
+            curl -fsS -X POST "$RENDER_DEPLOY_HOOK_SSG"
+          else
+            echo "RENDER_DEPLOY_HOOK_SSG secret not set; skipping remote hook."
+          fi
