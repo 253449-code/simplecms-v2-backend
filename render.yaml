@@ -1,0 +1,62 @@
+services:
+  - type: web
+    name: simplecms-v2-metrics-service
+    runtime: docker
+    rootDir: metrics-service
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: WEB_CONCURRENCY
+        value: "2"
+
+  - type: web
+    name: simplecms-v2-ssg-builder
+    runtime: docker
+    rootDir: ssg-page-builder
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: CMS_API_URL
+        sync: false
+      - key: METRICS_API_URL
+        sync: false
+      - key: ADMIN_CONSOLE_URL
+        sync: false
+      - key: CMS_LANDING_URL
+        sync: false
+      - key: DEV_BLOG_URL
+        sync: false
+      - key: PRODUCT_LANDING_URL
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: GITHUB_FRONTEND_REPO
+        value: 253449-code/simplecms-v2-frontend
+      - key: GITHUB_BRANCH
+        value: main
+      - key: VERCEL_DEPLOY_HOOK_CMS_LANDING
+        sync: false
+      - key: VERCEL_DEPLOY_HOOK_DEV_BLOG
+        sync: false
+      - key: VERCEL_DEPLOY_HOOK_PRODUCT_LANDING
+        sync: false
+      - key: SSG_SERVICE_TOKEN
+        sync: false
+      - key: SSG_OUTPUT_DIR
+        value: /app/dist_static
+      - key: WEB_CONCURRENCY
+        value: "2"
